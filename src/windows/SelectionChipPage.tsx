@@ -16,8 +16,8 @@ export default function SelectionChipPage() {
     };
   }, [load]);
 
-  // Sized by itself rather than to the window: `on_chip` in auto_select/mod.rs
-  // treats exactly this 36px square as the icon.
+  // Sized by itself rather than to the window: auto_select/mod.rs treats exactly
+  // this 36px square as the icon.
   return (
     <ThemeProvider>
       <button

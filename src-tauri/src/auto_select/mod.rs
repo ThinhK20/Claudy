@@ -124,6 +124,23 @@ pub fn made_selection(gesture: &Gesture, lines: &[Rect]) -> bool {
     lines.is_empty() || near(gesture.from) || near(gesture.to)
 }
 
+/// The icon on screen, as the watcher sees it.
+struct Chip {
+    hide_at: Instant,
+    /// Top-left corner and size, as placed. Remembered because asking the
+    /// window can answer (0, 0) right after a move, and a press on the icon
+    /// would then count as a click elsewhere.
+    position: Point,
+    size: (u32, u32),
+}
+
+impl Chip {
+    fn contains(&self, p: Point) -> bool {
+        let (dx, dy) = (p.0 - self.position.0, p.1 - self.position.1);
+        (0..self.size.0 as i32).contains(&dx) && (0..self.size.1 as i32).contains(&dy)
+    }
+}
+
 struct Running {
     alive: Arc<AtomicBool>,
     /// Dropping it removes the hook, which ends the worker too.
@@ -189,20 +206,20 @@ fn watch(app: &AppHandle, rx: &Receiver<Input>, alive: &AtomicBool) {
         }
     };
     let mut gestures = Gestures::default();
-    let mut hide_at: Option<Instant> = None;
+    let mut chip: Option<Chip> = None;
     let mut pending: Option<Input> = None;
     loop {
-        let input = match (pending.take(), hide_at) {
+        let input = match (pending.take(), &chip) {
             (Some(input), _) => input,
             (None, None) => match rx.recv() {
                 Ok(input) => input,
                 Err(_) => break,
             },
-            (None, Some(at)) => {
-                match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
+            (None, Some(shown)) => {
+                match rx.recv_timeout(shown.hide_at.saturating_duration_since(Instant::now())) {
                     Ok(input) => input,
                     Err(RecvTimeoutError::Timeout) => {
-                        hide_at = None;
+                        chip = None;
                         hide(app);
                         continue;
                     }
@@ -215,7 +232,7 @@ fn watch(app: &AppHandle, rx: &Receiver<Input>, alive: &AtomicBool) {
         }
         let gesture = match input {
             // A press on the icon itself belongs to its webview.
-            Input::Down(p) if hide_at.is_some() && on_chip(app, p) => {
+            Input::Down(p) if chip.as_ref().is_some_and(|c| c.contains(p)) && is_shown(app) => {
                 gestures.reset();
                 continue;
             }
@@ -227,7 +244,7 @@ fn watch(app: &AppHandle, rx: &Receiver<Input>, alive: &AtomicBool) {
             Input::Other => None,
         };
         let Some(gesture) = gesture else {
-            if !matches!(input, Input::Up(_)) && hide_at.take().is_some() {
+            if !matches!(input, Input::Up(_)) && chip.take().is_some() {
                 hide(app);
             }
             continue;
@@ -246,14 +263,12 @@ fn watch(app: &AppHandle, rx: &Receiver<Input>, alive: &AtomicBool) {
             continue;
         }
         let anchor = (gesture.to.0 as f64, gesture.to.1 as f64);
-        if show(app, Captured { text, anchor }).is_ok() {
-            hide_at = Some(Instant::now() + CHIP_LIFETIME);
-        }
+        chip = show(app, Captured { text, anchor }).ok();
     }
     hide(app);
 }
 
-fn show(app: &AppHandle, captured: Captured) -> Result<(), String> {
+fn show(app: &AppHandle, captured: Captured) -> Result<Chip, String> {
     let w = app
         .get_webview_window(CHIP_LABEL)
         .ok_or("selection icon window missing")?;
@@ -262,7 +277,12 @@ fn show(app: &AppHandle, captured: Captured) -> Result<(), String> {
     w.set_position(position).map_err(|e| e.to_string())?;
     *app.state::<AutoSelectState>().captured.lock().unwrap() = Some(captured);
     let _ = app.emit_to(CHIP_LABEL, "selection-chip-shown", ());
-    w.show().map_err(|e| e.to_string())
+    w.show().map_err(|e| e.to_string())?;
+    Ok(Chip {
+        hide_at: Instant::now() + CHIP_LIFETIME,
+        position: (position.x, position.y),
+        size: (size.width, size.height),
+    })
 }
 
 /// Hide the icon and forget its text. Safe to call when already hidden.
@@ -273,20 +293,11 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
-fn on_chip(app: &AppHandle, p: Point) -> bool {
-    let Some(w) = app.get_webview_window(CHIP_LABEL) else {
-        return false;
-    };
-    if !w.is_visible().unwrap_or(false) {
-        return false;
-    }
-    let Ok(pos) = w.outer_position() else { return false };
-    // From the size we asked for, not the window's own: an OS minimum could
-    // make the (transparent) window larger than the icon in it.
-    let scale = w.scale_factor().unwrap_or(1.0);
-    let (width, height) = (CHIP_SIZE.0 as f64 * scale, CHIP_SIZE.1 as f64 * scale);
-    let (dx, dy) = ((p.0 - pos.x) as f64, (p.1 - pos.y) as f64);
-    (0.0..width).contains(&dx) && (0.0..height).contains(&dy)
+/// Clicking the icon hides it from outside the watcher, so check.
+fn is_shown(app: &AppHandle) -> bool {
+    app.get_webview_window(CHIP_LABEL)
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false)
 }
 
 /// The icon was clicked: swap it for the menu.
@@ -349,6 +360,17 @@ mod tests {
         g.down((10, 10), Instant::now());
         g.reset();
         assert_eq!(g.up((500, 500)), None);
+    }
+
+    #[test]
+    fn a_press_counts_as_on_the_icon_only_inside_it() {
+        // On a monitor left of the primary one, where x is negative.
+        let chip = Chip { hide_at: Instant::now(), position: (-500, 40), size: (54, 54) };
+        assert!(chip.contains((-500, 40)));
+        assert!(chip.contains((-447, 93)));
+        assert!(!chip.contains((-446, 60)));
+        assert!(!chip.contains((-501, 60)));
+        assert!(!chip.contains((0, 0)));
     }
 
     const LINE: Rect = Rect { x: 100.0, y: 200.0, w: 300.0, h: 20.0 };
