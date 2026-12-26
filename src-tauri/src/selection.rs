@@ -29,6 +29,19 @@ pub fn interpret_capture(captured: &str) -> String {
     }
 }
 
+/// One line of `text` for display: whitespace collapsed, cut at `max`
+/// characters with an ellipsis.
+pub fn preview(text: &str, max: usize) -> String {
+    // Bounded before the split so a huge selection isn't collapsed in full.
+    let head: String = text.trim_start().chars().take(max * 4).collect();
+    let line = head.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= max && head.len() == text.trim_start().len() {
+        return line;
+    }
+    let cut: String = line.chars().take(max).collect();
+    format!("{}…", cut.trim_end())
+}
+
 /// Read the focused app's selection via clipboard probe:
 /// save clipboard -> write sentinel -> Ctrl+C -> read -> restore clipboard.
 /// The user's clipboard is restored on EVERY path — the probe must never
@@ -76,5 +89,14 @@ mod tests {
     fn anything_else_is_the_captured_selection_verbatim() {
         assert_eq!(interpret_capture("Hello  world"), "Hello  world");
         assert_eq!(interpret_capture(""), ""); // clipboard cleared by target app
+    }
+
+    #[test]
+    fn preview_is_one_line_and_marks_a_cut() {
+        assert_eq!(preview("  two\n\tlines ", 80), "two lines");
+        assert_eq!(preview("abcdef", 3), "abc…");
+        assert_eq!(preview("Tiếng Việt", 5), "Tiếng…");
+        // Cut by the read-ahead bound, even though the line itself is short.
+        assert_eq!(preview(&format!("a{}b", " ".repeat(100)), 10), "a…");
     }
 }

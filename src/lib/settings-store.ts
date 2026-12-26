@@ -48,6 +48,13 @@ export interface AssistantSettings {
   wakeWord: WakeWordSettings;
 }
 
+/** The translate / ask menu for text selected in any app. */
+export interface SelectionMenuSettings {
+  /** "" = the menu is off. */
+  shortcut: string;
+  targetLanguage: string;
+}
+
 /** "hold" = hold to talk, release to transcribe (a quick tap latches it). */
 export type DictationMode = "hold" | "toggle";
 
@@ -84,6 +91,7 @@ export interface Settings {
   modelsDirOverride: string;
   ai: AiSettings;
   assistant: AssistantSettings;
+  selectionMenu: SelectionMenuSettings;
   usage: UsageSettings;
   vocabulary: VocabularySettings;
 }

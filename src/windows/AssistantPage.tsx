@@ -13,6 +13,7 @@ import {
   Paperclip,
   RotateCw,
   Square,
+  TextSelect,
   TriangleAlert,
   Volume2,
   X,
@@ -128,6 +129,8 @@ function AssistantPanel() {
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   // Exchanges in the live session. Owned by Rust; this is only the display copy.
   const [turnCount, setTurnCount] = useState(0);
+  // Set when the selection menu opened this session: one line of that text.
+  const [selection, setSelection] = useState<string | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -139,6 +142,9 @@ function AssistantPanel() {
   const hasAttachments = attachments.length > 0;
   const imagesBlocked = hasAttachments && !supportsImages;
   const followUp = followUpHint(turnCount, remindMode);
+  // One label row, two possible tenants: once there is an answer to follow up
+  // on, that is the more useful thing to say.
+  const aboutSelection = followUp || remindMode ? null : selection;
   // Mid-session the box says what Esc actually does now: it ends the
   // conversation, not just this popup. One clear end action, stated where the
   // user is about to press it.
@@ -157,6 +163,7 @@ function AssistantPanel() {
       // Outside the input-phase reset below on purpose: the session outlives
       // the ask box, so this has to track every phase.
       setTurnCount(s.turnCount);
+      setSelection(s.selection);
       if (s.question !== null) setQuestion(s.question);
       if (s.answer !== null) setAnswer(s.answer);
       setMessage(s.message);
@@ -206,8 +213,8 @@ function AssistantPanel() {
   // follow-up chip, and shrink back when none is showing.
   useEffect(() => {
     if (phase !== "input") return;
-    void resizeAssistantInput(hasAttachments, remindMode, turnCount > 0);
-  }, [phase, hasAttachments, remindMode, turnCount]);
+    void resizeAssistantInput(hasAttachments, remindMode, turnCount > 0 || selection !== null);
+  }, [phase, hasAttachments, remindMode, turnCount, selection]);
 
   // Live time preview. Local parse only, so this stays cheap; a stale timer is
   // cleared on every keystroke and when leaving Remind Mode.
@@ -510,6 +517,15 @@ function AssistantPanel() {
               {followUp}
             </div>
           )}
+          {aboutSelection !== null && (
+            <div
+              className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium"
+              title={aboutSelection}
+            >
+              <TextSelect className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">“{aboutSelection}”</span>
+            </div>
+          )}
           {hasAttachments && (
             <div className="flex flex-wrap gap-2">
               {attachments.map((a) => (
@@ -543,7 +559,9 @@ function AssistantPanel() {
             placeholder={
               remindMode
                 ? "Remind me to… e.g. follow up on this email in 2 hours"
-                : "Ask anything… paste or drop an image"
+                : aboutSelection !== null
+                  ? "Ask about the selected text…"
+                  : "Ask anything… paste or drop an image"
             }
             className="placeholder:text-muted-foreground flex-1 resize-none bg-transparent text-sm outline-none"
           />
@@ -658,6 +676,7 @@ function AssistantPanel() {
         <ResponsePanel
           phase={phase}
           question={question}
+          selection={selection}
           answer={answer}
           message={message}
           ttsError={ttsError}
@@ -745,6 +764,7 @@ const MD_COMPONENTS: Components = {
 interface ResponsePanelProps {
   phase: AssistantPhase;
   question: string;
+  selection: string | null;
   answer: string;
   message: string | null;
   ttsError: string | null;
@@ -757,6 +777,7 @@ interface ResponsePanelProps {
 function ResponsePanel({
   phase,
   question,
+  selection,
   answer,
   message,
   ttsError,
@@ -860,6 +881,15 @@ function ResponsePanel({
         <span data-tauri-drag-region className="line-clamp-2 select-none whitespace-pre-wrap">
           {question}
         </span>
+        {selection !== null && (
+          <span
+            data-tauri-drag-region
+            className="mt-0.5 block truncate opacity-80 select-none"
+            title={selection}
+          >
+            “{selection}”
+          </span>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-sm">

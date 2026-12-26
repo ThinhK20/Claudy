@@ -18,6 +18,7 @@ import { Page, SettingsUnavailable } from "@/components/page";
 import { SaveStatus } from "@/components/save-status";
 import { ShortcutInput } from "@/components/shortcut-input";
 import { ToggleRow } from "@/components/toggle-row";
+import { SelectionMenuCard } from "@/components/assistant/selection-menu-card";
 import { SystemPromptEditor } from "@/components/assistant/system-prompt-editor";
 import { VoiceModelManager } from "@/components/assistant/voice-model-manager";
 import { WakeWordCard } from "@/components/assistant/wake-word-settings";
@@ -122,6 +123,13 @@ export default function AssistantSettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      <SelectionMenuCard
+        value={settings.selectionMenu}
+        onChange={(patch) =>
+          void safeUpdate({ selectionMenu: { ...settings.selectionMenu, ...patch } })
+        }
+      />
 
       <WakeWordCard
         onChange={(patch: Partial<WakeWordSettings>) =>

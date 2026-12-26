@@ -13,6 +13,7 @@ mod prompts;
 mod reminders;
 mod secrets;
 mod selection;
+mod selection_menu;
 mod shortcuts;
 mod startup;
 mod stt;
@@ -52,6 +53,7 @@ pub fn run() {
         .manage(assistant::AssistantState::default())
         .manage(tts::TtsState::default())
         .manage(prompt_flow::PromptFlowState::default())
+        .manage(selection_menu::SelectionMenuState::default())
         .manage(shortcuts::PromptShortcuts::default())
         .manage(wake::WakeState::default())
         .manage(usage::UsageState::default())
@@ -69,6 +71,10 @@ pub fn run() {
             prompts::export_prompts,
             prompts::import_prompts,
             prompt_flow::run_prompt,
+            selection_menu::selection_menu_translate,
+            selection_menu::selection_menu_ask,
+            selection_menu::close_selection_menu,
+            selection_menu::resize_selection_menu,
             shortcuts::check_shortcut,
             shortcuts::suspend_global_shortcuts,
             shortcuts::resume_global_shortcuts,
@@ -161,6 +167,12 @@ pub fn run() {
                         if phase == assistant::Phase::Input && !picking {
                             assistant::close(app);
                         }
+                    }
+                }
+                // Clicking anywhere else dismisses it, like any context menu.
+                selection_menu::MENU_LABEL => {
+                    if let tauri::WindowEvent::Focused(false) = event {
+                        selection_menu::hide(window.app_handle());
                     }
                 }
                 _ => {}

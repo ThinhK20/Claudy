@@ -3,9 +3,9 @@ mod conversation;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
 
-use crate::{ai, config, tts};
+use crate::{ai, config, selection, tts};
 use conversation::Conversation;
 
 pub const ASSISTANT_LABEL: &str = "assistant";
@@ -25,6 +25,10 @@ const PANEL_SIZE: (u32, u32) = (460, 380);
 const LABEL_ROW_HEIGHT: u32 = INPUT_REMIND_SIZE.1 - INPUT_SIZE.1;
 /// Logical gap between the cursor and the window's near corner.
 const CURSOR_OFFSET: i32 = 14;
+/// How long after showing a popup to check that it really got focus.
+const FOCUS_RETRY: std::time::Duration = std::time::Duration::from_millis(80);
+/// Characters of the selected text shown in the ask box and answer header.
+const SELECTION_PREVIEW_CHARS: usize = 160;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -126,6 +130,9 @@ struct AssistantEvent {
     /// shows its follow-up chip above that. Stamped by `publish`, so it can
     /// never disagree with the stored session.
     turn_count: usize,
+    /// One line of the selected text this session is about, or `None` for an
+    /// ordinary question. Stamped by `publish`, like `turn_count`.
+    selection: Option<String>,
 }
 
 /// The common shape — a phase plus the question/answer it applies to. Anything
@@ -145,6 +152,7 @@ fn publish(app: &AppHandle, mut event: AssistantEvent) {
     // Stamped here rather than at each call site: `publish` is already the one
     // choke point, so the count can never drift from the stored session.
     event.turn_count = turn_count(app);
+    event.selection = selection_preview(app);
     let _ = app.emit("assistant-state", event);
     crate::wake::reconcile(app);
 }
@@ -157,6 +165,13 @@ fn turn_count(app: &AppHandle) -> usize {
         .unwrap()
         .as_ref()
         .map_or(0, Conversation::turn_count)
+}
+
+fn selection_preview(app: &AppHandle) -> Option<String> {
+    let state = app.state::<AssistantState>();
+    let guard = state.conversation.lock().unwrap();
+    let text = guard.as_ref()?.selection.as_deref()?;
+    Some(selection::preview(text, SELECTION_PREVIEW_CHARS))
 }
 
 /// Resize the assistant window to a logical size, converting to physical via
@@ -231,50 +246,134 @@ pub fn show_input_voice(app: &AppHandle) -> Result<(), String> {
 }
 
 fn show_input_with(app: &AppHandle, voice: bool) -> Result<(), String> {
-    let w = app
-        .get_webview_window(ASSISTANT_LABEL)
-        .ok_or("assistant window missing")?;
     let cursor = app.cursor_position().map_err(|e| e.to_string())?;
+    open_input(app, (cursor.x, cursor.y), Conversation::new(chrono::Local::now()), voice)
+}
+
+/// Open the ask box about text selected in another app.
+pub fn show_input_about(
+    app: &AppHandle,
+    anchor: (f64, f64),
+    selection: String,
+) -> Result<(), String> {
+    close_if_open(app);
+    open_input(app, anchor, Conversation::about(selection, chrono::Local::now()), false)
+}
+
+/// Open the panel straight on a translation of `selection`.
+pub fn translate(
+    app: &AppHandle,
+    anchor: (f64, f64),
+    selection: String,
+    language: &str,
+) -> Result<(), String> {
+    close_if_open(app);
+    let mut conversation = Conversation::about(selection, chrono::Local::now());
+    conversation.muted = true;
+    let w = begin_session(app, anchor, remembered_panel_size(app), conversation)?;
+    // Before `show`, so the panel opens on "Thinking…" and not the ask box.
+    ask(app, format!("Translate the selected text to {language}"), Vec::new());
+    show_focused(&w)
+}
+
+/// Show a popup and give it the keyboard.
+///
+/// Focusing in the same breath as showing can lose to the window manager,
+/// leaving a popup that ignores Esc and never sees a click-away — so check
+/// again shortly after, unless it was already dismissed.
+pub fn show_focused(w: &WebviewWindow) -> Result<(), String> {
+    w.show().map_err(|e| e.to_string())?;
+    w.set_focus().map_err(|e| e.to_string())?;
+    let w = w.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(FOCUS_RETRY).await;
+        if w.is_visible().unwrap_or(false) && !w.is_focused().unwrap_or(true) {
+            let _ = w.set_focus();
+        }
+    });
+    Ok(())
+}
+
+/// An earlier answer may still be on screen; end that session properly (stop
+/// speech, remember the panel size) before starting one about a selection.
+fn close_if_open(app: &AppHandle) {
+    if app
+        .get_webview_window(ASSISTANT_LABEL)
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false)
+    {
+        close(app);
+    }
+}
+
+fn open_input(
+    app: &AppHandle,
+    anchor: (f64, f64),
+    conversation: Conversation,
+    voice: bool,
+) -> Result<(), String> {
+    let size = input_size(false, false, conversation.selection.is_some());
+    let w = begin_session(app, anchor, size, conversation)?;
+    set_phase(app, Phase::Input);
+    show_focused(&w)?;
+    publish(app, AssistantEvent { voice, ..event("input", None, None) });
+    Ok(())
+}
+
+/// Physical (size, position) for a popup of logical `size` opened at `anchor`,
+/// on whichever monitor that point is on.
+pub fn placement(
+    app: &AppHandle,
+    anchor: (f64, f64),
+    size: (u32, u32),
+    offset: i32,
+) -> Result<(PhysicalSize<u32>, PhysicalPosition<i32>), String> {
     let monitor = app
-        .monitor_from_point(cursor.x, cursor.y)
+        .monitor_from_point(anchor.0, anchor.1)
         .ok()
         .flatten()
         .or_else(|| app.primary_monitor().ok().flatten())
         .ok_or("no monitor found")?;
     let area = monitor.work_area();
     let scale = monitor.scale_factor();
-
     let win = (
-        (INPUT_SIZE.0 as f64 * scale).round() as u32,
-        (INPUT_SIZE.1 as f64 * scale).round() as u32,
+        (size.0 as f64 * scale).round() as u32,
+        (size.1 as f64 * scale).round() as u32,
     );
     let (x, y) = anchor_at_cursor(
-        (cursor.x.round() as i32, cursor.y.round() as i32),
+        (anchor.0.round() as i32, anchor.1.round() as i32),
         (area.position.x, area.position.y),
         (area.size.width, area.size.height),
         win,
-        (CURSOR_OFFSET as f64 * scale).round() as i32,
+        (offset as f64 * scale).round() as i32,
     );
+    Ok((PhysicalSize::new(win.0, win.1), PhysicalPosition::new(x, y)))
+}
 
-    // Opening a fresh input drops any stale in-flight question/answer, and
-    // clears any lingering file-dialog flag from a prior session.
+/// Size and place the (still hidden) window and install a fresh conversation.
+fn begin_session(
+    app: &AppHandle,
+    anchor: (f64, f64),
+    size: (u32, u32),
+    conversation: Conversation,
+) -> Result<WebviewWindow, String> {
+    let w = app
+        .get_webview_window(ASSISTANT_LABEL)
+        .ok_or("assistant window missing")?;
+    let (size, position) = placement(app, anchor, size, CURSOR_OFFSET)?;
+
+    // Opening a fresh session drops any stale in-flight question/answer, and
+    // clears any lingering file-dialog flag from a prior one.
     bump_generation(app);
     app.state::<AssistantState>().dialog_open.store(false, Ordering::SeqCst);
     // A fresh conversation per open. Unconditional rather than "only when
     // None": the window was hidden, so `close()` has already cleared it — and
     // if that invariant ever broke, starting clean is the safe failure, never
     // resurrecting a conversation the user believed was over.
-    *app.state::<AssistantState>().conversation.lock().unwrap() =
-        Some(Conversation::new(chrono::Local::now()));
-    w.set_size(PhysicalSize::new(win.0, win.1))
-        .map_err(|e| e.to_string())?;
-    w.set_position(PhysicalPosition::new(x, y))
-        .map_err(|e| e.to_string())?;
-    set_phase(app, Phase::Input);
-    w.show().map_err(|e| e.to_string())?;
-    w.set_focus().map_err(|e| e.to_string())?;
-    publish(app, AssistantEvent { voice, ..event("input", None, None) });
-    Ok(())
+    *app.state::<AssistantState>().conversation.lock().unwrap() = Some(conversation);
+    w.set_size(size).map_err(|e| e.to_string())?;
+    w.set_position(position).map_err(|e| e.to_string())?;
+    Ok(w)
 }
 
 /// Ask the AI. Publishes `loading`, then `answering`/`error`. A newer question
@@ -323,18 +422,24 @@ pub fn ask(app: &AppHandle, question: String, images: Vec<ai::ImageAttachment>) 
     // of the system prompt (so a Settings edit applies mid-session), then take
     // the budgeted replay of earlier turns.
     let had_images = !images.is_empty();
-    let (history, system, session_id) = {
+    let (history, system, session_id, prompt, muted) = {
         let state = app.state::<AssistantState>();
         let mut guard = state.conversation.lock().unwrap();
         let conv = guard.get_or_insert_with(|| Conversation::new(chrono::Local::now()));
         conv.system = user_system;
-        (conv.history(), conv.request_system(web_search), conv.id.clone())
+        (
+            conv.history(),
+            conv.request_system(web_search),
+            conv.id.clone(),
+            conv.compose_prompt(&question),
+            conv.muted,
+        )
     };
     let opts = ai::RequestOptions { web_search, system, images, history };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let result =
-            ai::complete_with_options(&app, &question, opts, ai::UsageSource::Assistant).await;
+            ai::complete_with_options(&app, &prompt, opts, ai::UsageSource::Assistant).await;
         if current_generation(&app) != generation {
             return; // superseded by a newer question or a close
         }
@@ -352,7 +457,9 @@ pub fn ask(app: &AppHandle, question: String, images: Vec<ai::ImageAttachment>) 
                 // Dispatched before `maybe_speak`, which blocks for the whole
                 // playback — the fold has no reason to wait for speech.
                 spawn_fold_if_needed(&app, session_id);
-                maybe_speak(&app, generation, question, answer).await;
+                if !muted {
+                    maybe_speak(&app, generation, question, answer).await;
+                }
             }
             Err(message) => {
                 set_phase(&app, Phase::Error);
@@ -622,9 +729,10 @@ pub fn assistant_new_question(app: AppHandle) -> Result<(), String> {
     capture_panel_size(&app);
     bump_generation(&app);
     app.state::<tts::TtsState>().playback.stop();
-    // Size for the follow-up chip up front, or the window flashes at the bare
-    // input height before the frontend's resize effect corrects it.
-    resize_to(&app, input_size(false, false, turn_count(&app) > 0));
+    // Size for the label row up front, or the window flashes at the bare input
+    // height before the frontend's resize effect corrects it.
+    let label_row = turn_count(&app) > 0 || selection_preview(&app).is_some();
+    resize_to(&app, input_size(false, false, label_row));
     if let Some(w) = app.get_webview_window(ASSISTANT_LABEL) {
         let _ = w.set_focus();
     }

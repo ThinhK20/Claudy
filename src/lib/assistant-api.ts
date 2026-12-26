@@ -19,6 +19,9 @@ export interface AssistantState {
   voice: boolean;
   /** Exchanges already in this quick-chat session. 0 = a fresh conversation. */
   turnCount: number;
+  /** One line of the text selected in another app that this session is about,
+   *  or null for an ordinary question. */
+  selection: string | null;
 }
 
 /** One image attached to a question. `data` is base64 without the data-URI
@@ -41,13 +44,17 @@ export const activeProviderSupportsImages = (): Promise<boolean> =>
 
 /** Grow/shrink the input popup to fit its contents. Remind Mode wins over the
  *  image-thumbnail row — it hides attachments, so both are never true — and
- *  over the follow-up chip, which shares Remind Mode's label row. */
+ *  over the label row (follow-up chip or selected text), which it shares. */
 export const resizeAssistantInput = (
   hasAttachments: boolean,
   remindMode: boolean,
-  followUp: boolean,
+  labelRow: boolean,
 ): Promise<void> =>
-  invoke("resize_assistant_input", { hasAttachments, remindMode, followUp });
+  invoke("resize_assistant_input", {
+    hasAttachments,
+    remindMode,
+    followUp: labelRow,
+  });
 
 /** Suppress blur-dismiss while a native file-picker dialog is open. */
 export const setAssistantDialogOpen = (open: boolean): Promise<void> =>
