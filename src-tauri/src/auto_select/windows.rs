@@ -274,6 +274,7 @@ fn foreground_is_own() -> bool {
 mod tests {
     use super::*;
     use crate::auto_select::Gestures;
+    use std::sync::{Mutex, MutexGuard};
     use std::time::{Duration, Instant};
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{HWND, RECT};
@@ -290,8 +291,12 @@ mod tests {
     const EM_SETSEL: u32 = 0x00B1;
     const ES_PASSWORD: u32 = 0x0020;
 
+    /// One text box at a time: they share the screen and the focus.
+    static DESKTOP: Mutex<()> = Mutex::new(());
+
     /// A standard text box on its own UI thread, as it would be in any app.
     struct TextBox {
+        _desktop: MutexGuard<'static, ()>,
         hwnd: isize,
         thread_id: u32,
         thread: Option<std::thread::JoinHandle<()>>,
@@ -299,6 +304,8 @@ mod tests {
 
     impl TextBox {
         fn open(text: PCWSTR, extra_style: u32) -> Self {
+            // A failed test poisons the lock; the others should still run.
+            let desktop = DESKTOP.lock().unwrap_or_else(|e| e.into_inner());
             let text = text.0 as usize; // a 'static literal
             let (tx, rx) = channel();
             let thread = std::thread::spawn(move || unsafe {
@@ -328,7 +335,7 @@ mod tests {
                 let _ = DestroyWindow(hwnd);
             });
             let (hwnd, thread_id) = rx.recv().unwrap();
-            Self { hwnd, thread_id, thread: Some(thread) }
+            Self { _desktop: desktop, hwnd, thread_id, thread: Some(thread) }
         }
 
         fn hwnd(&self) -> HWND {
@@ -341,7 +348,17 @@ mod tests {
 
         fn found(&self, reader: &Reader, gesture: &Gesture) -> Found {
             let automation = reader.automation.as_ref().unwrap();
-            let element = unsafe { automation.ElementFromHandle(self.hwnd()) }.unwrap();
+            // UI Automation can answer E_FAIL for a window that has only just
+            // opened, so give it a moment. The app itself reads long-lived
+            // windows, and treats an error as "no selection".
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let element = loop {
+                match unsafe { automation.ElementFromHandle(self.hwnd()) } {
+                    Ok(element) => break element,
+                    Err(e) if Instant::now() > deadline => panic!("no element: {e}"),
+                    Err(_) => std::thread::sleep(Duration::from_millis(50)),
+                }
+            };
             reader.selection_of(element, gesture)
         }
     }
