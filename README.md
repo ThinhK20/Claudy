@@ -61,7 +61,9 @@ Built with Tauri 2 and React. Windows-first — macOS and Linux code paths exist
 - **Translate** it into your default language with one press of Enter, or pick another language from the list
 - **Ask about this…** opens the ask box with the selected text attached, so you can type "summarize this" or "what does this error mean?"
 - The answer opens in the same floating panel as the assistant, where you can copy it or keep asking about the same text
-- Nothing is sent until you choose an action. Set the default language, or turn the menu off, under Assistant → Selection menu
+- On Windows it can also come to you: turn on **Show an icon when I select text** and a small Claudy icon appears beside anything you select with the mouse. Click it for the same menu, or ignore it and it goes away. Off by default
+- The icon reads your selection through Windows' accessibility support, never by pressing Ctrl+C for you, and skips password boxes. A few apps don't share their text that way — the shortcut still works there
+- Nothing is sent until you choose an action. Set the default language, the shortcut and the icon under Assistant → Selection menu
 
 ### Quick-ask voice assistant
 - Press `Ctrl+Shift+Space` (changeable) and an ask box opens at your cursor

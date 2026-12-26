@@ -96,3 +96,8 @@ jobs:
 
       - name: Test
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      # Drives the real mouse, so it's ignored in a normal test run.
+      - name: Desktop test (Windows)
+        if: matrix.platform == 'windows-latest'
+        run: cargo test --manifest-path src-tauri/Cargo.toml desktop_ -- --ignored

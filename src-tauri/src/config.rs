@@ -279,6 +279,10 @@ pub fn update_settings(app: AppHandle, settings: Settings) -> Result<(), String>
         )?;
     }
 
+    if old.selection_menu.auto_show != settings.selection_menu.auto_show {
+        crate::auto_select::apply(&app, settings.selection_menu.auto_show)?;
+    }
+
     let wake_changed = old.assistant.wake_word != settings.assistant.wake_word;
 
     save(&app, &settings)?;

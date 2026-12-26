@@ -1,6 +1,7 @@
 mod ai;
 mod assistant;
 mod audio;
+mod auto_select;
 mod config;
 mod dictation;
 mod download;
@@ -53,6 +54,7 @@ pub fn run() {
         .manage(assistant::AssistantState::default())
         .manage(tts::TtsState::default())
         .manage(prompt_flow::PromptFlowState::default())
+        .manage(auto_select::AutoSelectState::default())
         .manage(selection_menu::SelectionMenuState::default())
         .manage(shortcuts::PromptShortcuts::default())
         .manage(wake::WakeState::default())
@@ -75,6 +77,8 @@ pub fn run() {
             selection_menu::selection_menu_ask,
             selection_menu::close_selection_menu,
             selection_menu::resize_selection_menu,
+            auto_select::open_selection_chip,
+            auto_select::auto_select_supported,
             shortcuts::check_shortcut,
             shortcuts::suspend_global_shortcuts,
             shortcuts::resume_global_shortcuts,
@@ -134,6 +138,8 @@ pub fn run() {
             }
             overlay::init(app.handle())?;
             shortcuts::init(app.handle());
+            // Watches nothing unless the user has opted into automatic mode.
+            auto_select::init(app.handle());
             // Polls for due reminders; its first tick is immediate, so any
             // reminder that came due while Claudy was closed fires now.
             reminders::start_scheduler(app.handle().clone());

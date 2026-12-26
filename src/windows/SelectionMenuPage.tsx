@@ -112,10 +112,9 @@ function SelectionMenu() {
     >
       {view === "actions" ? (
         <>
-          <p
-            className="text-muted-foreground shrink-0 truncate px-2 pt-1 pb-1.5 text-xs select-none"
-            title={preview}
-          >
+          {/* No tooltip: opened from the icon, the menu lands under the cursor,
+              and one would cover the actions right away. */}
+          <p className="text-muted-foreground shrink-0 truncate px-2 pt-1 pb-1.5 text-xs select-none">
             “{preview}”
           </p>
           {/* Keyed per open: a reused row can come back still painted as
