@@ -12,6 +12,19 @@ pub struct PromptFlowState {
     busy: AtomicBool,
 }
 
+pub const BUSY_MESSAGE: &str = "A prompt is already running — wait for it to finish";
+
+/// Claim the one-at-a-time slot. `false` = something else holds it; on `true`
+/// the caller must call [`end`]. Shared with the selection menu, which reads
+/// the selection through the same clipboard.
+pub fn try_begin(app: &AppHandle) -> bool {
+    !app.state::<PromptFlowState>().busy.swap(true, Ordering::SeqCst)
+}
+
+pub fn end(app: &AppHandle) {
+    app.state::<PromptFlowState>().busy.store(false, Ordering::SeqCst);
+}
+
 /// Pure: resolve a triggered prompt id against the stored list.
 pub fn find_enabled(list: &[prompts::Prompt], id: &str) -> Result<prompts::Prompt, String> {
     match list.iter().find(|p| p.id == id) {
@@ -25,24 +38,18 @@ pub fn find_enabled(list: &[prompts::Prompt], id: &str) -> Result<prompts::Promp
 /// call this. Runs on the caller's thread: only flips the busy flag and
 /// spawns, never blocks (same contract as `dictation::toggle`).
 pub fn trigger(app: &AppHandle, prompt_id: &str) {
-    if app
-        .state::<PromptFlowState>()
-        .busy
-        .swap(true, Ordering::SeqCst)
-    {
+    if !try_begin(app) {
         let enabled = config::load(app)
             .map(|s| s.notifications_enabled)
             .unwrap_or(true);
-        notify::send(app, enabled, "A prompt is already running — wait for it to finish");
+        notify::send(app, enabled, BUSY_MESSAGE);
         return;
     }
     let app = app.clone();
     let prompt_id = prompt_id.to_string();
     tauri::async_runtime::spawn(async move {
         run(&app, &prompt_id).await;
-        app.state::<PromptFlowState>()
-            .busy
-            .store(false, Ordering::SeqCst);
+        end(&app);
     });
 }
 

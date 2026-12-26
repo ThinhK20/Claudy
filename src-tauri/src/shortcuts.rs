@@ -44,6 +44,16 @@ fn on_assistant_shortcut(app: &AppHandle, shortcut: Shortcut) -> Result<(), Stri
         .map_err(|e| e.to_string())
 }
 
+fn on_selection_menu_shortcut(app: &AppHandle, shortcut: Shortcut) -> Result<(), String> {
+    app.global_shortcut()
+        .on_shortcut(shortcut, |app, _shortcut, event| {
+            if event.state == ShortcutState::Pressed {
+                crate::selection_menu::toggle(app);
+            }
+        })
+        .map_err(|e| e.to_string())
+}
+
 /// Live (re-)registration for one reserved combo: unregister `old` (if any),
 /// register `new`. If `new` fails (another app owns the combo), restoring the
 /// old binding is attempted so the feature keeps working; a failed restore is
@@ -91,6 +101,30 @@ pub fn register_assistant(app: &AppHandle, old: Option<&str>, new: &str) -> Resu
     register_reserved(app, old, new, "assistant", on_assistant_shortcut)
 }
 
+/// Live (re-)registration of the selection menu combo. Unlike the other two it
+/// can be off, so either side may be "".
+pub fn register_selection_menu(app: &AppHandle, old: &str, new: &str) -> Result<(), String> {
+    // Only release what is really bound: the old combo may have lost its
+    // startup registration to another app, and that must not stop the user
+    // from picking a different one.
+    let bound = parse(old)
+        .ok()
+        .filter(|s| app.global_shortcut().is_registered(*s));
+    if new.trim().is_empty() {
+        return match bound {
+            Some(s) => app.global_shortcut().unregister(s).map_err(|e| e.to_string()),
+            None => Ok(()),
+        };
+    }
+    register_reserved(
+        app,
+        bound.map(|_| old),
+        new,
+        "selection menu",
+        on_selection_menu_shortcut,
+    )
+}
+
 /// Currently registered prompt shortcuts: accel string (as stored on the
 /// prompt) -> prompt id. The registered handler closure captures only the
 /// accel string and resolves the prompt id here at FIRE time, so pointing
@@ -101,7 +135,7 @@ pub struct PromptShortcuts(pub Mutex<HashMap<String, String>>);
 /// Pure: which (accel, prompt_id) pairs SHOULD be registered, plus warnings
 /// for prompts whose binding was skipped (invalid accelerator, reserved-combo
 /// conflict, duplicate combo). `reserved` is a list of (label, accel) app
-/// combos a prompt may not reuse (dictation + assistant). Comparison happens
+/// combos a prompt may not reuse (dictation, assistant, selection menu). Comparison happens
 /// on PARSED shortcuts so "Ctrl+G" and "Control+G" count as the same combo.
 pub fn desired_prompt_bindings(
     list: &[crate::prompts::Prompt],
@@ -177,6 +211,8 @@ pub fn sync_prompts(app: &AppHandle) -> Result<Vec<String>, String> {
         &[
             ("dictation", &settings.dictation_shortcut),
             ("assistant", &settings.assistant.shortcut),
+            // "" when the menu is off: unparseable, so it reserves nothing.
+            ("selection menu", &settings.selection_menu.shortcut),
         ],
     );
     let desired: HashMap<String, String> = desired.into_iter().collect();
@@ -241,7 +277,7 @@ pub struct ShortcutCheck {
 
 /// Live validation for the shortcut editors (spec line 79: conflicts are
 /// surfaced in the UI). `exclude_prompt_id` = the prompt being edited;
-/// `for_dictation` / `for_assistant` = that reserved combo itself is being
+/// `for_dictation` / `for_assistant` / `for_selection_menu` = that reserved combo itself is being
 /// edited (then it is excluded from the conflict set, but the OTHER reserved
 /// combo and all prompt shortcuts still count). A conflict is a WARNING — the
 /// existing sync model skips conflicting bindings with a notification, so
@@ -253,6 +289,7 @@ pub fn check_shortcut(
     exclude_prompt_id: Option<String>,
     for_dictation: bool,
     for_assistant: bool,
+    for_selection_menu: bool,
 ) -> Result<ShortcutCheck, String> {
     let settings = crate::config::load(&app)?;
     let prompts = crate::prompts::load(&app)?;
@@ -262,6 +299,12 @@ pub fn check_shortcut(
     }
     if !for_assistant {
         taken.push(("the assistant shortcut".into(), settings.assistant.shortcut));
+    }
+    if !for_selection_menu {
+        taken.push((
+            "the selection menu shortcut".into(),
+            settings.selection_menu.shortcut,
+        ));
     }
     let exclude = exclude_prompt_id.unwrap_or_default();
     for p in &prompts {
@@ -289,6 +332,9 @@ fn register_all(app: &AppHandle) {
     }
     if let Err(e) = register_assistant(app, None, &settings.assistant.shortcut) {
         crate::notify::send(app, true, &format!("Assistant shortcut unavailable: {e}"));
+    }
+    if let Err(e) = register_selection_menu(app, "", &settings.selection_menu.shortcut) {
+        crate::notify::send(app, true, &format!("Selection menu shortcut unavailable: {e}"));
     }
 
     match sync_prompts(app) {
@@ -428,6 +474,16 @@ mod tests {
         assert!(bindings.is_empty());
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("assistant"), "got: {}", warnings[0]);
+    }
+
+    #[test]
+    fn a_switched_off_reserved_combo_blocks_nothing() {
+        let (bindings, warnings) = desired_prompt_bindings(
+            &[prompt("a", "Free", "Ctrl+Shift+Y", true)],
+            &[("selection menu", "")],
+        );
+        assert_eq!(bindings.len(), 1);
+        assert!(warnings.is_empty(), "got: {warnings:?}");
     }
 
     #[test]

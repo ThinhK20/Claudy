@@ -154,6 +154,8 @@ pub struct Settings {
     pub models_dir_override: String, // "" = default project models/ dir
     pub ai: AiSettings,
     pub assistant: AssistantSettings,
+    /// Translate / ask menu for selected text.
+    pub selection_menu: crate::selection_menu::SelectionMenuSettings,
     pub usage: UsageSettings,
     /// Corrections applied to every finished transcript. Lives in
     /// `vocabulary.rs` next to the matcher that reads it.
@@ -177,6 +179,7 @@ impl Default for Settings {
             models_dir_override: String::new(),
             ai: AiSettings::default(),
             assistant: AssistantSettings::default(),
+            selection_menu: crate::selection_menu::SelectionMenuSettings::default(),
             usage: UsageSettings::default(),
             vocabulary: crate::vocabulary::VocabularySettings::default(),
         }
@@ -243,12 +246,14 @@ pub fn update_settings(app: AppHandle, settings: Settings) -> Result<(), String>
         ));
     }
     crate::vocabulary::validate(&settings.vocabulary)?;
+    crate::selection_menu::clean_language(&settings.selection_menu.target_language)?;
     // Held from the read of `old` to the save, and dropped before the
     // follow-up work below, none of which writes settings.
     let guard = lock_store();
     let old = load(&app)?;
     let dictation_changed = old.dictation_shortcut != settings.dictation_shortcut;
     let assistant_changed = old.assistant.shortcut != settings.assistant.shortcut;
+    let menu_changed = old.selection_menu.shortcut != settings.selection_menu.shortcut;
 
     // Re-register any changed reserved combo BEFORE saving so a failed
     // registration surfaces as an error and the stored value stays truthful.
@@ -266,6 +271,13 @@ pub fn update_settings(app: AppHandle, settings: Settings) -> Result<(), String>
             &settings.assistant.shortcut,
         )?;
     }
+    if menu_changed {
+        crate::shortcuts::register_selection_menu(
+            &app,
+            &old.selection_menu.shortcut,
+            &settings.selection_menu.shortcut,
+        )?;
+    }
 
     let wake_changed = old.assistant.wake_word != settings.assistant.wake_word;
 
@@ -273,7 +285,7 @@ pub fn update_settings(app: AppHandle, settings: Settings) -> Result<(), String>
     drop(guard);
 
     // A changed reserved combo can free/claim a prompt binding, so reconcile.
-    if dictation_changed || assistant_changed {
+    if dictation_changed || assistant_changed || menu_changed {
         crate::shortcuts::notify_sync_warnings(&app, &crate::shortcuts::sync_prompts(&app)?);
     }
     // Turning the wake word on/off, or changing the phrase or model, only

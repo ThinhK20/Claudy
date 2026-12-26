@@ -56,6 +56,13 @@ Built with Tauri 2 and React. Windows-first — macOS and Linux code paths exist
 - Choose your AI service: **Anthropic**, **OpenAI-compatible** (OpenAI, Groq, and others), **Google Gemini**, **DeepSeek**, or **Ollama** (runs on your machine)
 - API keys are kept in your operating system's secure credential store — never written to a config file
 
+### Selection menu
+- Select text in any application and press `Ctrl+Shift+Y` (changeable): a small menu opens at your cursor
+- **Translate** it into your default language with one press of Enter, or pick another language from the list
+- **Ask about this…** opens the ask box with the selected text attached, so you can type "summarize this" or "what does this error mean?"
+- The answer opens in the same floating panel as the assistant, where you can copy it or keep asking about the same text
+- Nothing is sent until you choose an action. Set the default language, or turn the menu off, under Assistant → Selection menu
+
 ### Quick-ask voice assistant
 - Press `Ctrl+Shift+Space` (changeable) and an ask box opens at your cursor
 - Or just say **"Hey Claudy"** — the ask box opens with the microphone already

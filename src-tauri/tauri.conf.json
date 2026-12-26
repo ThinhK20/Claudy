@@ -52,6 +52,20 @@
         "shadow": false,
         "focus": false,
         "dragDropEnabled": false
+      },
+      {
+        "label": "selection-menu",
+        "title": "Claudy Selection Menu",
+        "width": 280,
+        "height": 118,
+        "visible": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "decorations": false,
+        "resizable": false,
+        "shadow": false,
+        "focus": false
       }
     ],
     "security": {

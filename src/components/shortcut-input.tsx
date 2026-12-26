@@ -19,6 +19,8 @@ interface ShortcutInputProps {
   forDictation?: boolean;
   /** True when editing the assistant combo itself. */
   forAssistant?: boolean;
+  /** True when editing the selection menu combo itself. */
+  forSelectionMenu?: boolean;
   /** false = an empty binding is not allowed (dictation must stay bound). */
   allowClear?: boolean;
 }
@@ -29,6 +31,7 @@ export function ShortcutInput({
   excludePromptId,
   forDictation = false,
   forAssistant = false,
+  forSelectionMenu = false,
   allowClear = true,
 }: ShortcutInputProps) {
   const [capturing, setCapturing] = useState(false);
@@ -83,7 +86,7 @@ export function ShortcutInput({
       setWarning("");
       return;
     }
-    checkShortcut(value, { excludePromptId, forDictation, forAssistant })
+    checkShortcut(value, { excludePromptId, forDictation, forAssistant, forSelectionMenu })
       .then((check) => {
         if (!stale) setWarning(check.ok ? "" : check.message);
       })
@@ -93,7 +96,7 @@ export function ShortcutInput({
     return () => {
       stale = true;
     };
-  }, [value, excludePromptId, forDictation, forAssistant]);
+  }, [value, excludePromptId, forDictation, forAssistant, forSelectionMenu]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (!capturing) return;
