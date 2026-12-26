@@ -50,9 +50,11 @@ export interface AssistantSettings {
 
 /** The translate / ask menu for text selected in any app. */
 export interface SelectionMenuSettings {
-  /** "" = the menu is off. */
+  /** "" = no shortcut. */
   shortcut: string;
   targetLanguage: string;
+  /** Show the icon after a mouse selection. Off by default. */
+  autoShow: boolean;
 }
 
 /** "hold" = hold to talk, release to transcribe (a quick tap latches it). */

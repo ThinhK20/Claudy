@@ -66,6 +66,22 @@
         "resizable": false,
         "shadow": false,
         "focus": false
+      },
+      {
+        "label": "selection-chip",
+        "title": "Claudy Selection Icon",
+        "width": 36,
+        "height": 36,
+        "minWidth": 36,
+        "minHeight": 36,
+        "visible": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "decorations": false,
+        "resizable": false,
+        "shadow": false,
+        "focus": false
       }
     ],
     "security": {

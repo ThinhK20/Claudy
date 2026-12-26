@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::{assistant, config, notify, prompt_flow, selection};
+use crate::{assistant, auto_select, config, notify, prompt_flow, selection};
 
 pub const MENU_LABEL: &str = "selection-menu";
 
@@ -31,10 +31,13 @@ const PREVIEW_CHARS: usize = 80;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SelectionMenuSettings {
-    /// Global combo that opens the menu. "" = the menu is off.
+    /// Global combo that opens the menu. "" = no shortcut.
     pub shortcut: String,
     /// What the one-press Translate action translates into.
     pub target_language: String,
+    /// Offer the menu by itself after a mouse selection; see `auto_select`.
+    /// Works with or without a shortcut.
+    pub auto_show: bool,
 }
 
 impl Default for SelectionMenuSettings {
@@ -42,6 +45,7 @@ impl Default for SelectionMenuSettings {
         Self {
             shortcut: "Ctrl+Shift+Y".into(),
             target_language: "Vietnamese".into(),
+            auto_show: false,
         }
     }
 }
@@ -49,11 +53,11 @@ impl Default for SelectionMenuSettings {
 /// The selection the open menu is about. Memory only, and dropped as soon as
 /// the menu hides or an action takes it.
 #[derive(Debug, Clone)]
-struct Captured {
-    text: String,
-    /// Where the cursor was when the shortcut was pressed, in physical pixels.
+pub struct Captured {
+    pub text: String,
+    /// Where the cursor was when the text was captured, in physical pixels.
     /// The answer opens here too, so it doesn't jump to the clicked row.
-    anchor: (f64, f64),
+    pub anchor: (f64, f64),
 }
 
 #[derive(Default)]
@@ -127,17 +131,27 @@ pub fn toggle(app: &AppHandle) {
             .map_err(|e| format!("Could not read selection: {e}"));
         prompt_flow::end(&app);
 
-        let opened = probed.and_then(|s| {
-            check_selection(&s.text)?;
-            show(&app, Captured { text: s.text, anchor })
-        });
-        if let Err(e) = opened {
-            notify::send(&app, notifications, &e);
+        match probed {
+            Ok(s) => open(&app, Captured { text: s.text, anchor }),
+            Err(e) => notify::send(&app, notifications, &e),
         }
     });
 }
 
+/// Open the menu on `captured`, or say why it can't be used.
+pub fn open(app: &AppHandle, captured: Captured) {
+    let opened = check_selection(&captured.text).and_then(|()| show(app, captured));
+    if let Err(e) = opened {
+        let notifications = config::load(app)
+            .map(|s| s.notifications_enabled)
+            .unwrap_or(true);
+        notify::send(app, notifications, &e);
+    }
+}
+
 fn show(app: &AppHandle, captured: Captured) -> Result<(), String> {
+    // The shortcut can beat the automatic icon to it; never show both.
+    auto_select::hide(app);
     let target_language = config::load(app)?.selection_menu.target_language;
     let opened = MenuOpened {
         preview: selection::preview(&captured.text, PREVIEW_CHARS),

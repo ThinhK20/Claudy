@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Baseline for every window: core IPC and events only. Anything a single window needs on top lives in that window's own capability file.",
-  "windows": ["main", "overlay", "assistant", "selection-menu"],
+  "windows": ["main", "overlay", "assistant", "selection-menu", "selection-chip"],
   "permissions": [
     "core:default"
   ]
