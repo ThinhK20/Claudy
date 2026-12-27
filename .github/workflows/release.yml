@@ -16,14 +16,36 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
-            args: '--bundles nsis --config src-tauri/tauri.bundle.windows.conf.json'
+            args: '--bundles nsis --config src-tauri/tauri.bundle.windows.conf.json --config src-tauri/tauri.release.conf.json'
           - platform: ubuntu-24.04
-            args: '--bundles deb,appimage'
+            args: '--bundles deb,appimage --config src-tauri/tauri.release.conf.json'
 
     runs-on: ${{ matrix.platform }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Installed copies compare their own version with the release's, and trust
+      # only installers signed with the key they were built with. Getting either
+      # wrong breaks updates for everyone, so stop before building.
+      - name: Check the update signing key and version
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY secret (see docs/BUILDING.md)"
+            exit 1
+          fi
+          if [ -z "$(jq -r .plugins.updater.pubkey src-tauri/tauri.conf.json)" ]; then
+            echo "::error::plugins.updater.pubkey is empty in src-tauri/tauri.conf.json"
+            exit 1
+          fi
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in src-tauri/tauri.conf.json"
+            exit 1
+          fi
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-24.04'
@@ -83,6 +105,8 @@ jobs:
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Claudy ${{ github.ref_name }}'

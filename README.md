@@ -101,6 +101,7 @@ Built with Tauri 2 and React. Windows-first — macOS and Linux code paths exist
 ### App
 - Lives in the system tray; closing the window hides the app instead of quitting it
 - Turn on **Start with Windows** in Settings and Claudy is there when you sign in — straight into the tray, no window in your face, shortcuts working from the moment you log in
+- **Updates itself:** when a newer release is out, a notice appears in the sidebar. Click **Update and restart** and Claudy downloads it, installs it and comes back, with your settings and models intact. You can also check by hand, or turn the automatic check off, under General → Updates
 - Settings for shortcuts (with a recorder and conflict warnings), light/dark theme, starting with Windows, and auto-paste
 - You always get a notification telling you what happened — nothing fails silently
 
@@ -161,6 +162,9 @@ models/             Locally downloaded Whisper models (gitignored)
 ## Privacy
 
 - Zero telemetry — nothing is reported to us or to anyone else, ever
+- The update check asks GitHub which release is newest. It sends nothing about
+  you, though GitHub sees your IP address as it would for any download. Turn it
+  off under General → Updates
 - The Usage page is the one thing Claudy writes down about you, and it stays on
   your computer. It records metadata per run: time, prompt name, service, model,
   token counts, duration, and success or failure. It never records your prompts,

@@ -102,6 +102,11 @@ async fn tracked_download(
     result
 }
 
+/// Whether any model is being downloaded right now.
+pub fn any_in_progress(app: &AppHandle) -> bool {
+    app.state::<Downloads>().0.lock().map(|map| !map.is_empty()).unwrap_or(false)
+}
+
 #[tauri::command]
 pub fn cancel_model_download(app: AppHandle, id: String) -> Result<(), String> {
     let state = app.state::<Downloads>();
