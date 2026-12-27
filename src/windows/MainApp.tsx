@@ -3,6 +3,7 @@ import { AppSidebar, type PageKey, type PageProps } from "@/components/app-sideb
 import { ThemeProvider } from "@/components/theme-provider";
 import { useSettings } from "@/lib/settings-store";
 import { onNavigate } from "@/lib/dictation-api";
+import { useAutoUpdateCheck } from "@/lib/use-auto-update-check";
 import PromptsPage from "@/pages/PromptsPage";
 import TranscriptionPage from "@/pages/TranscriptionPage";
 import AssistantSettingsPage from "@/pages/AssistantSettingsPage";
@@ -38,6 +39,8 @@ export default function MainApp() {
       unlisten.then((f) => f());
     };
   }, []);
+
+  useAutoUpdateCheck();
 
   const Page = PAGES[page];
   return (

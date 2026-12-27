@@ -79,11 +79,39 @@ platform libs) so **end users never need any of it** — ONNX Runtime and
 whisper.cpp are statically linked into the executable, and the Windows job stages
 `DirectML.dll` into the installer.
 
+### Update signing key (once)
+
+Installed copies of Claudy only accept updates signed with this key. Signing is
+free and separate from Windows code signing, so it doesn't remove the SmartScreen
+warning.
+
+1. Generate the pair, choosing a password when asked:
+
+       npm run tauri signer generate -- -w claudy-updater.key
+
+   Run it outside any folder you might commit, or move the files straight after.
+2. Paste the contents of `claudy-updater.key.pub` into `plugins.updater.pubkey` in
+   `src-tauri/tauri.conf.json` and commit it. The public key is safe to share.
+3. In the repository's Settings → Secrets and variables → Actions, add
+   `TAURI_SIGNING_PRIVATE_KEY` (the contents of `claudy-updater.key`) and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+4. Back up the private key and its password. **If they are lost, installed copies
+   can never be updated from inside the app again**; everyone has to reinstall.
+
+Local builds don't need the key: only the release workflow applies
+`src-tauri/tauri.release.conf.json`, which turns signing on.
+
 ### Cutting a release
 
 1. Bump `version` in both `package.json` and `src-tauri/tauri.conf.json`.
 2. Commit, then tag: `git tag v0.1.1 && git push origin v0.1.1`.
-3. Wait for `release.yml` to finish, review the draft release, and publish it.
+   The workflow stops if the tag and the version in `tauri.conf.json` differ.
+3. Wait for `release.yml` to finish. Check that the draft release has a
+   `latest.json`, then publish it.
+
+Publishing is what offers the update: installed copies read `latest.json` from
+the newest published release, and never see drafts. Copies up to v0.1.3 have no
+updater, so they need one last manual install.
 
 Linux artifacts are unsigned and built from untested code paths — treat them as
 best-effort. `fail-fast: false` means a failure on one platform still produces

@@ -151,6 +151,9 @@ pub struct Settings {
     pub auto_paste: bool,
     pub notifications_enabled: bool,
     pub start_minimized: bool,
+    /// Ask GitHub for a newer release when Claudy starts. Only the check is
+    /// automatic; installing always takes a click.
+    pub auto_update_check: bool,
     pub models_dir_override: String, // "" = default project models/ dir
     pub ai: AiSettings,
     pub assistant: AssistantSettings,
@@ -176,6 +179,7 @@ impl Default for Settings {
             auto_paste: false,
             notifications_enabled: true,
             start_minimized: false,
+            auto_update_check: true,
             models_dir_override: String::new(),
             ai: AiSettings::default(),
             assistant: AssistantSettings::default(),
@@ -324,6 +328,16 @@ mod tests {
         let json = serde_json::json!({ "dictationShortcut": "Ctrl+Shift+D" });
         let s: Settings = serde_json::from_value(json).unwrap();
         assert_eq!(s.dictation_mode, crate::dictation::DictationMode::Hold);
+    }
+
+    #[test]
+    fn settings_written_before_in_app_updates_load_with_the_check_on() {
+        // No migration: the field is simply absent in existing settings.json.
+        let s: Settings = serde_json::from_value(serde_json::json!({ "theme": "dark" })).unwrap();
+        assert!(s.auto_update_check);
+        let json = serde_json::json!({ "autoUpdateCheck": false });
+        let s: Settings = serde_json::from_value(json).unwrap();
+        assert!(!s.auto_update_check);
     }
 
     #[test]

@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { UpdateNotice } from "@/components/updates/update-notice";
 import { cn } from "@/lib/utils";
 import {
   AlarmClock,
@@ -68,6 +69,7 @@ export function AppSidebar({
           );
         })}
       </nav>
+      <UpdateNotice />
     </aside>
   );
 }

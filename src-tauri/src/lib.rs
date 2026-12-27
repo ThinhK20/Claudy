@@ -20,6 +20,7 @@ mod startup;
 mod stt;
 mod tray;
 mod tts;
+mod updates;
 mod usage;
 mod vocabulary;
 mod wake;
@@ -47,6 +48,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(download::Downloads::default())
         .manage(audio::AudioState::default())
         .manage(stt::SttState::default())
@@ -59,6 +61,7 @@ pub fn run() {
         .manage(shortcuts::PromptShortcuts::default())
         .manage(wake::WakeState::default())
         .manage(usage::UsageState::default())
+        .manage(updates::UpdateState::default())
         .invoke_handler(tauri::generate_handler![
             config::get_settings,
             config::update_settings,
@@ -115,6 +118,9 @@ pub fn run() {
             reminders::complete_reminder,
             wake::wake_word_listening,
             wake::check_wake_phrase,
+            updates::check_for_update,
+            updates::install_update,
+            updates::open_release_notes,
             usage::usage_summary,
             usage::clear_usage,
             usage::list_model_prices,

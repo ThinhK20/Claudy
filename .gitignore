@@ -33,3 +33,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Update signing key: never commit it.
+*.key
+*.key.pub

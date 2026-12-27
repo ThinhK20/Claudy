@@ -30,6 +30,7 @@ import { InlineStatus } from "@/components/inline-status";
 import { Page, SettingsUnavailable } from "@/components/page";
 import { SaveStatus } from "@/components/save-status";
 import { ToggleRow } from "@/components/toggle-row";
+import { UpdatesCard } from "@/components/updates/updates-card";
 import { errorMessage } from "@/lib/error-message";
 import { useSettings, type Settings } from "@/lib/settings-store";
 import { useSafeUpdate } from "@/lib/use-safe-update";
@@ -37,7 +38,7 @@ import { clearUsage } from "@/lib/usage-api";
 import { isAutostartEnabled, setAutostart } from "@/lib/autostart-api";
 
 const TITLE = "General";
-const DESCRIPTION = "Appearance, startup and the local usage record.";
+const DESCRIPTION = "Appearance, startup, updates and the local usage record.";
 
 const THEMES: { value: Settings["theme"]; label: string }[] = [
   { value: "system", label: "System" },
@@ -172,6 +173,11 @@ export default function SettingsPage() {
           />
         </CardContent>
       </Card>
+
+      <UpdatesCard
+        autoCheck={settings.autoUpdateCheck}
+        onAutoCheckChange={(v) => void safeUpdate({ autoUpdateCheck: v })}
+      />
 
       <Card>
         <CardHeader>

@@ -90,6 +90,7 @@ export interface Settings {
   autoPaste: boolean;
   notificationsEnabled: boolean;
   startMinimized: boolean;
+  autoUpdateCheck: boolean;
   modelsDirOverride: string;
   ai: AiSettings;
   assistant: AssistantSettings;
