@@ -137,7 +137,7 @@ function SelectionMenu() {
             className={cn(ITEM, ICON)}
             onClick={() => void translateSelection(language).catch(() => {})}
           >
-            <Languages className="size-4 shrink-0" aria-hidden="true" />
+            <Languages className="text-primary size-4 shrink-0" aria-hidden="true" />
           </button>
           {/* Here ← and → walk the row, so this is a stop on it. */}
           <button
@@ -158,7 +158,7 @@ function SelectionMenu() {
             className={cn(ITEM, ICON)}
             onClick={() => void askAboutSelection().catch(() => {})}
           >
-            <MessageCircleQuestion className="size-4 shrink-0" aria-hidden="true" />
+            <MessageCircleQuestion className="text-primary size-4 shrink-0" aria-hidden="true" />
           </button>
         </div>
       ) : view === "actions" ? (
