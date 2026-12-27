@@ -37,7 +37,7 @@ export default function OverlayPage() {
       <div
         role="status"
         aria-live={phase === "error" ? "assertive" : "polite"}
-        className="flex max-w-full min-w-0 items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-sm text-white"
+        className="flex max-w-full min-w-0 items-center gap-2 bg-sidebar/95 text-sidebar-foreground ring-sidebar-border rounded-full px-4 py-2 text-sm ring-1 ring-inset"
       >
         {phase === "recording" && (
           <>

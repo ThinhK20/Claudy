@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, Download, Loader2, Pencil, Play, Plus, Trash2, Upload } from "lucide-react";
 import { open as openFile, save as saveFile } from "@tauri-apps/plugin-dialog";
-import type { PageProps } from "@/components/app-sidebar";
 import { InlineStatus } from "@/components/inline-status";
 import { Page } from "@/components/page";
 import { EMPTY_PROMPT, PromptEditor } from "@/components/prompt-editor";
-import { SetupChecklist } from "@/components/setup-checklist";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,7 +30,7 @@ import {
 } from "@/lib/ai-api";
 import { errorMessage } from "@/lib/error-message";
 
-export default function PromptsPage({ onNavigate }: PageProps) {
+export default function PromptsPage() {
   const [prompts, setPrompts] = useState<Prompt[]>([]);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -153,8 +151,6 @@ export default function PromptsPage({ onNavigate }: PageProps) {
       title="Prompts"
       description="AI prompts that run on the text you select, each from its own global shortcut."
     >
-      <SetupChecklist onNavigate={onNavigate} />
-
       <div className="flex items-center gap-3">
         <Input
           value={search}
@@ -186,7 +182,7 @@ export default function PromptsPage({ onNavigate }: PageProps) {
         </InlineStatus>
       )}
 
-      <Card>
+      <Card className="py-0">
         <CardContent className="p-0">
           {visible.length === 0 && (
             <p className="text-muted-foreground p-6 text-sm">

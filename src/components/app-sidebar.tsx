@@ -44,9 +44,16 @@ export function AppSidebar({
   page: PageKey;
   onNavigate: (page: PageKey) => void;
 }) {
+  // `dark` pins the theme tokens: the sidebar is ink in both themes.
   return (
-    <aside className="bg-sidebar text-sidebar-foreground border-sidebar-border flex w-52 shrink-0 flex-col gap-1 border-r p-3">
-      <div className="px-2 py-3 text-lg font-bold">Claudy</div>
+    <aside className="dark bg-sidebar text-sidebar-foreground flex w-52 shrink-0 flex-col gap-1 p-3">
+      <div className="flex items-center gap-2.5 px-1.5 pt-2 pb-4">
+        {/* The logo's body is near-black, so it needs a light tile here. */}
+        <span className="flex size-8 items-center justify-center rounded-lg bg-white">
+          <img src="/claudy-logo.svg" alt="" className="size-6.5" draggable={false} />
+        </span>
+        <span className="font-heading text-xl font-bold">Claudy</span>
+      </div>
       <nav aria-label="Main" className="flex flex-col gap-1">
         {NAV.map(({ key, label, icon: Icon }) => {
           const isActive = page === key;
@@ -57,13 +64,16 @@ export function AppSidebar({
               onClick={() => onNavigate(key)}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative justify-start gap-2",
+                "h-9 justify-start gap-2.5",
                 isActive
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent dark:hover:bg-sidebar-accent font-semibold before:bg-sidebar-primary before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full"
-                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent/70",
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent dark:hover:bg-sidebar-accent"
+                  : "text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent/70",
               )}
             >
-              <Icon className="h-4 w-4" aria-hidden="true" />
+              <Icon
+                className={cn("h-4 w-4", isActive && "text-sidebar-primary")}
+                aria-hidden="true"
+              />
               {label}
             </Button>
           );

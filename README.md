@@ -26,7 +26,7 @@ Built with Tauri 2 and React. Windows-first — macOS and Linux code paths exist
 | --- | --- |
 | ![Prompt shortcuts manager](docs/screenshots/prompts.png) | ![Assistant settings with custom system prompt](docs/screenshots/assistant.png) |
 
-| Transcription | Providers |
+| Dictation | Providers |
 | --- | --- |
 | ![Whisper model manager](docs/screenshots/transcription.png) | ![AI provider configuration](docs/screenshots/providers.png) |
 

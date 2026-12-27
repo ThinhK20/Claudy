@@ -45,9 +45,10 @@ export default function MainApp() {
   const Page = PAGES[page];
   return (
     <ThemeProvider>
-      <div className="bg-background text-foreground flex h-screen">
+      {/* The page curves away from the ink sidebar like the belly in the logo. */}
+      <div className="bg-sidebar text-foreground flex h-screen">
         <AppSidebar page={page} onNavigate={setPage} />
-        <main className="flex-1 overflow-y-auto">
+        <main className="bg-background flex-1 overflow-y-auto rounded-tl-[2.25rem]">
           <Page onNavigate={setPage} />
         </main>
       </div>
