@@ -13,7 +13,6 @@ import { InlineStatus } from "@/components/inline-status";
 import { ToggleRow } from "@/components/toggle-row";
 import { errorMessage } from "@/lib/error-message";
 import { useSettings, type Settings } from "@/lib/settings-store";
-import { markSetupItemDone } from "@/lib/setup-checklist";
 import { listAudioDevices, onMicLevel, startCapture, stopCapture } from "@/lib/stt-api";
 
 const DEFAULT_DEVICE = "__default__";
@@ -88,7 +87,6 @@ export function MicSettings() {
         await startCapture(settings.micDevice);
         setIsTesting(true);
         isTestingRef.current = true;
-        markSetupItemDone("mic-test");
       }
     } catch (e: unknown) {
       unlistenRef.current?.();

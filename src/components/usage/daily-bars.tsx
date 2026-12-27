@@ -14,11 +14,7 @@ const MAX_TICKS = 8;
 /**
  * Runs per day. One series, so no legend — the heading names it.
  *
- * Bars use `--primary` rather than `--chart-1`: the chart ramp in index.css is
- * a monochrome placeholder with the *same* value in light and dark
- * (`oklch(0.87 0 0)`), which is nearly invisible on the white card. `--primary`
- * is chosen per mode (0.205 on light, 0.922 on dark), so contrast holds both
- * ways.
+ * Bars use `--primary`, which is chosen per mode, so contrast holds both ways.
  */
 export function DailyBars({ days }: { days: DayBucket[] }) {
   const [hovered, setHovered] = useState<number | null>(null);

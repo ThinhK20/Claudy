@@ -17,7 +17,7 @@ export function Page({ title, description, actions, children }: PageProps) {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">{title}</h1>
+          <h1 className="font-heading text-[1.75rem] leading-tight font-semibold">{title}</h1>
           <p className="text-muted-foreground mt-1">{description}</p>
         </div>
         {actions}

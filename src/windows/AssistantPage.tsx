@@ -608,7 +608,7 @@ function AssistantPanel() {
                     className={cn(
                       "focus-visible:ring-ring rounded px-2 py-1 text-xs font-medium outline-none focus-visible:ring-2",
                       mode === m
-                        ? "bg-background text-foreground shadow-sm"
+                        ? "bg-card text-foreground dark:bg-input shadow-sm"
                         : "text-muted-foreground hover:text-foreground",
                     )}
                   >
@@ -749,7 +749,7 @@ const MD_COMPONENTS: Components = {
   h1: ({ node: _, ...p }) => <p className="mt-2 mb-1 font-semibold" {...p} />,
   h2: ({ node: _, ...p }) => <p className="mt-2 mb-1 font-semibold" {...p} />,
   h3: ({ node: _, ...p }) => <p className="mt-2 mb-1 font-semibold" {...p} />,
-  a: ({ node: _, ...p }) => <a className="underline" target="_blank" rel="noreferrer" {...p} />,
+  a: ({ node: _, ...p }) => <a className="text-primary underline underline-offset-2" target="_blank" rel="noreferrer" {...p} />,
   code: ({ node: _, ...p }) => (
     <code className="bg-muted rounded px-1 font-mono text-xs" {...p} />
   ),
@@ -938,7 +938,7 @@ function ResponsePanel({
           <div
             key={`${activity}-${countdownPaused}`}
             className={cn(
-              "bg-muted-foreground h-full origin-left",
+              "bg-primary h-full origin-left",
               countdownPaused ? "opacity-40" : "countdown-bar",
             )}
             style={{ "--countdown-duration": `${panelCloseSecs}s` } as React.CSSProperties}

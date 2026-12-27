@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 type View = "actions" | "languages";
 
 const ITEM =
-  "flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-ring focus-visible:ring-1";
+  "flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-ring focus-visible:ring-1";
 
 export default function SelectionMenuPage() {
   return (
@@ -127,7 +127,7 @@ function SelectionMenu() {
                 className={cn(ITEM, "min-w-0 flex-1")}
                 onClick={() => void translateSelection(language).catch(() => {})}
               >
-                <Languages className="size-4 shrink-0" aria-hidden="true" />
+                <Languages className="text-primary size-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">Translate to {language}</span>
               </button>
               {/* Not a menuitem: arrow keys walk the actions, and → opens this. */}
@@ -147,7 +147,7 @@ function SelectionMenu() {
               className={ITEM}
               onClick={() => void askAboutSelection().catch(() => {})}
             >
-              <MessageCircleQuestion className="size-4 shrink-0" aria-hidden="true" />
+              <MessageCircleQuestion className="text-primary size-4 shrink-0" aria-hidden="true" />
               Ask about this…
             </button>
           </div>
