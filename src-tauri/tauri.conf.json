@@ -91,7 +91,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQwMTdEOTNFODJGOTdFRjAKUldUd2Z2bUNQdGtYUUdFWFB5TWVpQytFeFkrVHVoTjduYzc0OTM4czVDVWtROExBSE83WGhtUksK",
       "endpoints": [
         "https://github.com/ThinhK20/Claudy/releases/latest/download/latest.json"
       ],
