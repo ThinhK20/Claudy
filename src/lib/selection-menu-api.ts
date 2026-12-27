@@ -5,6 +5,10 @@ export interface SelectionMenuOpened {
   /** One line of the selected text. The full text stays in Rust. */
   preview: string;
   targetLanguage: string;
+  /** One row of icons, without labels. */
+  iconsOnly: boolean;
+  /** Opened by itself: the user's app still has the keyboard. */
+  passive: boolean;
 }
 
 export const onSelectionMenuOpened = (

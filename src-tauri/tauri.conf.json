@@ -58,6 +58,8 @@
         "title": "Claudy Selection Menu",
         "width": 280,
         "height": 118,
+        "minWidth": 114,
+        "minHeight": 50,
         "visible": false,
         "transparent": true,
         "alwaysOnTop": true,

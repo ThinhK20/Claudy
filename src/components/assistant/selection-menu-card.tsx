@@ -26,6 +26,14 @@ interface SelectionMenuCardProps {
   onChange: (patch: Partial<SelectionMenuSettings>) => void;
 }
 
+type AfterSelecting = "nothing" | "icon" | "menu";
+
+const AFTER_SELECTING: Record<AfterSelecting, Partial<SelectionMenuSettings>> = {
+  nothing: { autoShow: false },
+  icon: { autoShow: true, openDirectly: false },
+  menu: { autoShow: true, openDirectly: true },
+};
+
 export function SelectionMenuCard({ value, onChange }: SelectionMenuCardProps) {
   const [canAutoShow, setCanAutoShow] = useState(false);
   useEffect(() => {
@@ -53,13 +61,36 @@ export function SelectionMenuCard({ value, onChange }: SelectionMenuCardProps) {
           />
         </div>
         {canAutoShow && (
-          <ToggleRow
-            label="Show an icon when I select text"
-            description="A small Claudy icon appears beside text you select with the mouse. Click it to open the menu. Some apps don't share their text this way; use the shortcut there."
-            checked={value.autoShow}
-            onChange={(autoShow) => onChange({ autoShow })}
-          />
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <Label>When I select text</Label>
+              <p className="text-muted-foreground text-sm">
+                Works for text you select with the mouse: show a small icon to
+                click, or open the menu right away. Some apps don't share their
+                text this way; use the shortcut there.
+              </p>
+            </div>
+            <Select
+              value={!value.autoShow ? "nothing" : value.openDirectly ? "menu" : "icon"}
+              onValueChange={(v) => onChange(AFTER_SELECTING[v as AfterSelecting])}
+            >
+              <SelectTrigger className="w-52 shrink-0" aria-label="When I select text">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="nothing">Do nothing</SelectItem>
+                <SelectItem value="icon">Show an icon</SelectItem>
+                <SelectItem value="menu">Open the menu</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         )}
+        <ToggleRow
+          label="Hide labels in the menu"
+          description="Shows only the icons, in one row. Point at an icon to see what it does."
+          checked={value.iconsOnly}
+          onChange={(iconsOnly) => onChange({ iconsOnly })}
+        />
         <div className="flex items-center justify-between gap-4">
           <div>
             <Label>Translate to</Label>

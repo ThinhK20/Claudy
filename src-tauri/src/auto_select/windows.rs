@@ -44,7 +44,9 @@ unsafe extern "system" fn on_mouse(code: i32, wparam: WPARAM, lparam: LPARAM) ->
         let input = match wparam.0 as u32 {
             WM_LBUTTONDOWN => Some(Input::Down((pt.x, pt.y))),
             WM_LBUTTONUP => Some(Input::Up((pt.x, pt.y))),
-            WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_MOUSEWHEEL | WM_MOUSEHWHEEL => Some(Input::Other),
+            WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
+                Some(Input::Other((pt.x, pt.y)))
+            }
             _ => None,
         };
         if let Some(input) = input {
@@ -449,7 +451,7 @@ mod tests {
             match rx.recv_timeout(Duration::from_secs(5)).expect("no mouse events") {
                 Input::Down(p) => gestures.down(p, Instant::now()),
                 Input::Up(p) => gesture = gestures.up(p),
-                Input::Other => {}
+                Input::Other(_) => {}
             }
         }
         std::thread::sleep(Duration::from_millis(300));

@@ -17,6 +17,8 @@ type View = "actions" | "languages";
 const ITEM =
   "flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-ring focus-visible:ring-1";
 
+const ICON = "w-9 shrink-0 justify-center px-0";
+
 export default function SelectionMenuPage() {
   return (
     <ThemeProvider>
@@ -30,6 +32,8 @@ function SelectionMenu() {
   const [view, setView] = useState<View>("actions");
   const [preview, setPreview] = useState("");
   const [language, setLanguage] = useState("Vietnamese");
+  const [iconsOnly, setIconsOnly] = useState(false);
+  const [passive, setPassive] = useState(false);
   // Bumped per open, so focus returns to the first row even when neither the
   // view nor the text changed since last time.
   const [opened, setOpened] = useState(0);
@@ -41,6 +45,8 @@ function SelectionMenu() {
       setView("actions");
       setPreview(menu.preview);
       setLanguage(menu.targetLanguage);
+      setIconsOnly(menu.iconsOnly);
+      setPassive(menu.passive);
       setOpened((n) => n + 1);
       // This window outlives theme changes made in the main one.
       load().catch(() => {});
@@ -57,12 +63,15 @@ function SelectionMenu() {
 
   // The first row is the likely one, so shortcut → Enter translates. Focused
   // again on the next frame: WebView2 can drop focus on a just-shown window.
+  // A menu that opened by itself has no keyboard, so a highlighted row would
+  // promise an Enter that goes to the app underneath.
   useEffect(() => {
+    if (passive && view === "actions") return;
     const focus = () => items()[0]?.focus();
     focus();
     const raf = requestAnimationFrame(focus);
     return () => cancelAnimationFrame(raf);
-  }, [view, opened]);
+  }, [view, opened, passive]);
 
   const openView = (next: View) => {
     setView(next);
@@ -87,10 +96,18 @@ function SelectionMenu() {
         focus(-1);
         break;
       case "ArrowRight":
+        if (view === "actions" && iconsOnly) {
+          focus(at + 1);
+          break;
+        }
         if (view !== "actions" || at !== 0) return;
         openView("languages");
         break;
       case "ArrowLeft":
+        if (view === "actions" && iconsOnly) {
+          focus(at < 0 ? -1 : at - 1);
+          break;
+        }
         if (view !== "languages") return;
         openView("actions");
         break;
@@ -110,7 +127,41 @@ function SelectionMenu() {
       onKeyDown={onKeyDown}
       className="bg-popover text-popover-foreground border-border flex h-screen flex-col gap-0.5 overflow-hidden rounded-xl border p-1.5"
     >
-      {view === "actions" ? (
+      {view === "actions" && iconsOnly ? (
+        <div key={opened} role="menu" aria-label="Selected text" className="flex gap-0.5">
+          <button
+            type="button"
+            role="menuitem"
+            aria-label={`Translate to ${language}`}
+            title={`Translate to ${language}`}
+            className={cn(ITEM, ICON)}
+            onClick={() => void translateSelection(language).catch(() => {})}
+          >
+            <Languages className="size-4 shrink-0" aria-hidden="true" />
+          </button>
+          {/* Here ← and → walk the row, so this is a stop on it. */}
+          <button
+            type="button"
+            role="menuitem"
+            aria-label="Translate to another language"
+            title="Another language"
+            className={cn(ITEM, ICON, "text-muted-foreground w-6")}
+            onClick={() => openView("languages")}
+          >
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            aria-label="Ask about this"
+            title="Ask about this…"
+            className={cn(ITEM, ICON)}
+            onClick={() => void askAboutSelection().catch(() => {})}
+          >
+            <MessageCircleQuestion className="size-4 shrink-0" aria-hidden="true" />
+          </button>
+        </div>
+      ) : view === "actions" ? (
         <>
           {/* No tooltip: opened from the icon, the menu lands under the cursor,
               and one would cover the actions right away. */}
@@ -135,7 +186,7 @@ function SelectionMenu() {
                 type="button"
                 aria-label="Translate to another language"
                 title="Another language (→)"
-                className={cn(ITEM, "text-muted-foreground w-9 shrink-0 justify-center px-0")}
+                className={cn(ITEM, ICON, "text-muted-foreground")}
                 onClick={() => openView("languages")}
               >
                 <ChevronRight className="size-4" aria-hidden="true" />

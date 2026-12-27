@@ -1,5 +1,6 @@
 //! Automatic mode for the selection menu: select text with the mouse and a
-//! small Claudy icon appears beside it; clicking the icon opens the menu.
+//! small Claudy icon appears beside it; clicking the icon opens the menu. With
+//! "open directly" on, the menu itself appears instead.
 //!
 //! Off by default, and nothing here runs until it is switched on.
 //!
@@ -7,7 +8,7 @@
 //! that the shortcut uses. That probe is fine when the user asks for it, but
 //! fired after every selection it would interrupt a command running in a
 //! terminal and wipe a copied image. An app that doesn't expose its text just
-//! shows no icon, and the shortcut still works there.
+//! shows nothing, and the shortcut still works there.
 //!
 //! Everything platform-specific is in `windows.rs`; this file is the gesture
 //! rules, the icon window and the lifecycle.
@@ -18,7 +19,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 
 use crate::selection_menu::{self, Captured};
 use crate::{assistant, config, notify};
@@ -34,8 +35,10 @@ pub const CHIP_LABEL: &str = "selection-chip";
 /// Logical window size, matching tauri.conf.json.
 const CHIP_SIZE: (u32, u32) = (36, 36);
 const CHIP_OFFSET: i32 = 10;
-/// How long an ignored icon stays up.
-const CHIP_LIFETIME: Duration = Duration::from_secs(4);
+/// How long an ignored icon or menu stays up.
+const LIFETIME: Duration = Duration::from_secs(4);
+/// How long the menu stays after that once the pointer leaves it.
+const HOVER_GRACE: Duration = Duration::from_secs(1);
 /// The app needs a moment after the button comes up to settle its selection.
 const SETTLE: Duration = Duration::from_millis(90);
 
@@ -56,7 +59,7 @@ pub enum Input {
     Down(Point),
     Up(Point),
     /// Scrolling or another button: whatever the icon pointed at has moved on.
-    Other,
+    Other(Point),
 }
 
 /// A mouse action that may have selected text.
@@ -124,20 +127,59 @@ pub fn made_selection(gesture: &Gesture, lines: &[Rect]) -> bool {
     lines.is_empty() || near(gesture.from) || near(gesture.to)
 }
 
-/// The icon on screen, as the watcher sees it.
-struct Chip {
-    hide_at: Instant,
-    /// Top-left corner and size, as placed. Remembered because asking the
-    /// window can answer (0, 0) right after a move, and a press on the icon
-    /// would then count as a click elsewhere.
+/// Where a window was put, in physical pixels. Remembered because asking the
+/// window can answer (0, 0) right after a move, and a press on it would then
+/// count as a click elsewhere.
+#[derive(Debug, Clone, Copy)]
+pub struct Bounds {
     position: Point,
     size: (u32, u32),
 }
 
-impl Chip {
-    fn contains(&self, p: Point) -> bool {
+impl Bounds {
+    pub fn new(position: PhysicalPosition<i32>, size: PhysicalSize<u32>) -> Self {
+        Self { position: (position.x, position.y), size: (size.width, size.height) }
+    }
+
+    pub fn contains(&self, p: Point) -> bool {
         let (dx, dy) = (p.0 - self.position.0, p.1 - self.position.1);
         (0..self.size.0 as i32).contains(&dx) && (0..self.size.1 as i32).contains(&dy)
+    }
+}
+
+/// What a selection brought up, as the watcher sees it.
+enum Popup {
+    Icon(Bounds),
+    /// `selection_menu` knows where it is: it changes size.
+    Menu,
+}
+
+impl Popup {
+    /// Is this input for the popup's own webview, rather than for the app
+    /// underneath? Scrolling counts for the menu, which has a list to scroll.
+    fn owns(&self, app: &AppHandle, input: Input) -> bool {
+        match (self, input) {
+            (Self::Icon(bounds), Input::Down(p)) => bounds.contains(p) && is_shown(app),
+            (Self::Menu, Input::Down(p) | Input::Other(p)) => {
+                selection_menu::passive_contains(app, p)
+            }
+            _ => false,
+        }
+    }
+
+    /// Never closes the menu while the pointer is on it.
+    fn in_use(&self, app: &AppHandle) -> bool {
+        matches!(self, Self::Menu)
+            && app.cursor_position().is_ok_and(|p| {
+                selection_menu::passive_contains(app, (p.x.round() as i32, p.y.round() as i32))
+            })
+    }
+
+    fn hide(&self, app: &AppHandle) {
+        match self {
+            Self::Icon(_) => hide(app),
+            Self::Menu => selection_menu::hide_passive(app),
+        }
     }
 }
 
@@ -164,7 +206,7 @@ pub fn init(app: &AppHandle) {
     let settings = config::load(app).unwrap_or_default();
     if settings.selection_menu.auto_show {
         if let Err(e) = apply(app, true) {
-            notify::send(app, true, &format!("The automatic selection icon is off: {e}"));
+            notify::send(app, true, &format!("The menu can't open by itself: {e}"));
         }
     }
 }
@@ -201,26 +243,31 @@ fn watch(app: &AppHandle, rx: &Receiver<Input>, alive: &AtomicBool) {
     let reader = match platform::Reader::new() {
         Ok(r) => r,
         Err(e) => {
-            notify::send(app, true, &format!("The automatic selection icon is off: {e}"));
+            notify::send(app, true, &format!("The menu can't open by itself: {e}"));
             return;
         }
     };
     let mut gestures = Gestures::default();
-    let mut chip: Option<Chip> = None;
+    // With when to hide it.
+    let mut popup: Option<(Popup, Instant)> = None;
     let mut pending: Option<Input> = None;
     loop {
-        let input = match (pending.take(), &chip) {
+        let input = match (pending.take(), &popup) {
             (Some(input), _) => input,
             (None, None) => match rx.recv() {
                 Ok(input) => input,
                 Err(_) => break,
             },
-            (None, Some(shown)) => {
-                match rx.recv_timeout(shown.hide_at.saturating_duration_since(Instant::now())) {
+            (None, Some((shown, hide_at))) => {
+                match rx.recv_timeout(hide_at.saturating_duration_since(Instant::now())) {
                     Ok(input) => input,
                     Err(RecvTimeoutError::Timeout) => {
-                        chip = None;
-                        hide(app);
+                        if shown.in_use(app) {
+                            popup = popup.map(|(p, _)| (p, Instant::now() + HOVER_GRACE));
+                        } else {
+                            shown.hide(app);
+                            popup = None;
+                        }
                         continue;
                     }
                     Err(RecvTimeoutError::Disconnected) => break,
@@ -230,22 +277,23 @@ fn watch(app: &AppHandle, rx: &Receiver<Input>, alive: &AtomicBool) {
         if !alive.load(Ordering::SeqCst) {
             break;
         }
+        if popup.as_ref().is_some_and(|(p, _)| p.owns(app, input)) {
+            gestures.reset();
+            continue;
+        }
         let gesture = match input {
-            // A press on the icon itself belongs to its webview.
-            Input::Down(p) if chip.as_ref().is_some_and(|c| c.contains(p)) && is_shown(app) => {
-                gestures.reset();
-                continue;
-            }
             Input::Up(p) => gestures.up(p),
             Input::Down(p) => {
                 gestures.down(p, Instant::now());
                 None
             }
-            Input::Other => None,
+            Input::Other(_) => None,
         };
         let Some(gesture) = gesture else {
-            if !matches!(input, Input::Up(_)) && chip.take().is_some() {
-                hide(app);
+            if !matches!(input, Input::Up(_)) {
+                if let Some((shown, _)) = popup.take() {
+                    shown.hide(app);
+                }
             }
             continue;
         };
@@ -263,12 +311,21 @@ fn watch(app: &AppHandle, rx: &Receiver<Input>, alive: &AtomicBool) {
             continue;
         }
         let anchor = (gesture.to.0 as f64, gesture.to.1 as f64);
-        chip = show(app, Captured { text, anchor }).ok();
+        let captured = Captured { text, anchor };
+        let directly = config::load(app).is_ok_and(|s| s.selection_menu.open_directly);
+        let shown = if directly {
+            selection_menu::open_passive(app, captured).map(|()| Popup::Menu)
+        } else {
+            show(app, captured).map(Popup::Icon)
+        };
+        popup = shown.ok().map(|p| (p, Instant::now() + LIFETIME));
     }
-    hide(app);
+    if let Some((shown, _)) = popup {
+        shown.hide(app);
+    }
 }
 
-fn show(app: &AppHandle, captured: Captured) -> Result<Chip, String> {
+fn show(app: &AppHandle, captured: Captured) -> Result<Bounds, String> {
     let w = app
         .get_webview_window(CHIP_LABEL)
         .ok_or("selection icon window missing")?;
@@ -278,11 +335,7 @@ fn show(app: &AppHandle, captured: Captured) -> Result<Chip, String> {
     *app.state::<AutoSelectState>().captured.lock().unwrap() = Some(captured);
     let _ = app.emit_to(CHIP_LABEL, "selection-chip-shown", ());
     w.show().map_err(|e| e.to_string())?;
-    Ok(Chip {
-        hide_at: Instant::now() + CHIP_LIFETIME,
-        position: (position.x, position.y),
-        size: (size.width, size.height),
-    })
+    Ok(Bounds::new(position, size))
 }
 
 /// Hide the icon and forget its text. Safe to call when already hidden.
@@ -363,9 +416,9 @@ mod tests {
     }
 
     #[test]
-    fn a_press_counts_as_on_the_icon_only_inside_it() {
+    fn a_press_counts_as_on_a_window_only_inside_it() {
         // On a monitor left of the primary one, where x is negative.
-        let chip = Chip { hide_at: Instant::now(), position: (-500, 40), size: (54, 54) };
+        let chip = Bounds { position: (-500, 40), size: (54, 54) };
         assert!(chip.contains((-500, 40)));
         assert!(chip.contains((-447, 93)));
         assert!(!chip.contains((-446, 60)));
