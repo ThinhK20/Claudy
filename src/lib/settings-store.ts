@@ -53,8 +53,12 @@ export interface SelectionMenuSettings {
   /** "" = no shortcut. */
   shortcut: string;
   targetLanguage: string;
-  /** Show the icon after a mouse selection. Off by default. */
+  /** Come up after a mouse selection. Off by default. */
   autoShow: boolean;
+  /** With `autoShow`: open the menu itself, without the icon in between. */
+  openDirectly: boolean;
+  /** Show the actions as one row of icons, without labels. */
+  iconsOnly: boolean;
 }
 
 /** "hold" = hold to talk, release to transcribe (a quick tap latches it). */
